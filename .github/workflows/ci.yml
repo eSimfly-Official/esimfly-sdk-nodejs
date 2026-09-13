@@ -31,5 +31,9 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: node -e "const { ESIMfly, signRequest } = require('./dist/index.cjs'); new ESIMfly({ accessCode: 'a', secretKey: 'b' }); if (!signRequest({ accessCode: 'a', secretKey: 'b' })['RT-Signature']) throw new Error('signing failed'); console.log('node18 cjs ok')"
-      - run: node --input-type=module -e "import { ESIMfly, verifyWebhookSignature } from './dist/index.js'; new ESIMfly({ accessCode: 'a', secretKey: 'b' }); if (verifyWebhookSignature('x', 'sha256=00', 's') !== false) throw new Error('verify failed'); console.log('node18 esm ok')"
+      - name: Smoke-load CommonJS bundle
+        run: |
+          node -e "const { ESIMfly, signRequest } = require('./dist/index.cjs'); new ESIMfly({ accessCode: 'a', secretKey: 'b' }); if (!signRequest({ accessCode: 'a', secretKey: 'b' })['RT-Signature']) throw new Error('signing failed'); console.log('node18 cjs ok')"
+      - name: Smoke-load ESM bundle
+        run: |
+          node --input-type=module -e "import { ESIMfly, verifyWebhookSignature } from './dist/index.js'; new ESIMfly({ accessCode: 'a', secretKey: 'b' }); if (verifyWebhookSignature('x', 'sha256=00', 's') !== false) throw new Error('verify failed'); console.log('node18 esm ok')"
