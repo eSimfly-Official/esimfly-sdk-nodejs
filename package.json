@@ -1,5 +1,5 @@
 {
-  "name": "esimfly-sdk",
+  "name": "@esimfly/sdk",
   "version": "0.1.0",
   "description": "Official Node.js / TypeScript SDK for the eSIMfly Business API — sell eSIMs, manage usage and receive webhooks",
   "keywords": [
@@ -65,5 +65,8 @@
   },
   "overrides": {
     "esbuild": ">=0.28.1"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

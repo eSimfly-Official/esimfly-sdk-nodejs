@@ -1,4 +1,4 @@
-# esimfly-sdk — Node.js / TypeScript SDK for the eSIMfly Business API
+# @esimfly/sdk — Node.js / TypeScript SDK for the eSIMfly Business API
 
 Sell eSIMs from your own app: browse the catalogue, order, top up, track usage and receive
 signed webhooks — with request signing, retries and error handling done for you.
@@ -16,13 +16,13 @@ Full API reference: **https://docs.esimfly.net** · Get credentials: Business Da
 ## Install
 
 ```bash
-npm install esimfly-sdk
+npm install @esimfly/sdk
 ```
 
 ## Quick start
 
 ```ts
-import { ESIMfly } from 'esimfly-sdk';
+import { ESIMfly } from '@esimfly/sdk';
 
 const esimfly = new ESIMfly({
   accessCode: process.env.ESIMFLY_ACCESS_CODE!, // esf_...
@@ -70,7 +70,7 @@ await db.packages.updateMany({ where: { lastSeenAt: { lt: runStartedAt } }, data
 ### 2. Create the order (inside your checkout)
 
 ```ts
-import { ESIMflyError } from 'esimfly-sdk';
+import { ESIMflyError } from '@esimfly/sdk';
 
 try {
   const order = await esimfly.orders.create({
@@ -151,7 +151,7 @@ Receiver (Express) — verify on the **raw** body, dedupe on `X-Webhook-Id`, ans
 
 ```ts
 import express from 'express';
-import { constructWebhookEvent, ESIMflyError } from 'esimfly-sdk';
+import { constructWebhookEvent, ESIMflyError } from '@esimfly/sdk';
 
 app.post('/api/esimfly-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
   let event;
@@ -194,7 +194,7 @@ app.post('/api/esimfly-webhook', express.raw({ type: 'application/json' }), asyn
 Every failure is an `ESIMflyError`. Branch on `code`, never on the message.
 
 ```ts
-import { ESIMflyError } from 'esimfly-sdk';
+import { ESIMflyError } from '@esimfly/sdk';
 
 try {
   await esimfly.topups.create({ iccid, packageCode });
