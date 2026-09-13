@@ -9,7 +9,7 @@ signed webhooks — with request signing, retries and error handling done for yo
 - Idempotency keys on orders, paced catalogue sync, pending-order polling
 - `verifyWebhookSignature` / `constructWebhookEvent` for deliveries
 
-Full API reference: **https://docs.esimfly.net** · Get credentials: Business Dashboard → Settings → API Keys.
+Full API reference: **https://docs.esimfly.net** · About the API and wholesale access: https://esimfly.net/esim-api · Get credentials: Business Dashboard → Settings → API Keys.
 
 > Keep the SDK on your **server**. The secret key must never be shipped to a browser or mobile app.
 
@@ -247,3 +247,9 @@ new ESIMfly({
 ## Support
 
 support@esimfly.net · https://docs.esimfly.net
+
+## Releasing (maintainers)
+
+Bump `version` in `package.json` and `SDK_VERSION` in `src/http.ts`, add a CHANGELOG entry, commit,
+then publish a GitHub Release tagged `vX.Y.Z`. The `Publish to npm` workflow builds, tests and
+publishes with npm Trusted Publishing (OIDC) and provenance — no tokens involved.
