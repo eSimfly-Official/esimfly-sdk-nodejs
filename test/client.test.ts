@@ -127,7 +127,10 @@ describe('ESIMfly client', () => {
   it('validates arguments before hitting the network', async () => {
     const { fetch, calls } = mockFetch(jsonResponse({ success: true }));
     const esimfly = new ESIMfly({ ...CREDS, fetch });
-    await expect(esimfly.orders.create({ packageCode: 'PKG', quantity: 11 })).rejects.toMatchObject({ code: 'MISSING_FIELDS' });
+    await expect(esimfly.orders.create({ packageCode: 'PKG', quantity: 11 })).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+    await expect(esimfly.orders.create({ packageCode: 'PKG', quantity: 0 })).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+    await expect(esimfly.orders.create({ packageCode: 'PKG', quantity: 1.5 })).rejects.toMatchObject({ code: 'INVALID_QUANTITY' });
+    await expect(esimfly.topups.get('')).rejects.toMatchObject({ code: 'MISSING_ORDER_REFERENCE' });
     await expect(esimfly.esims.sendSms({ iccid: '1' }, 'x'.repeat(501))).rejects.toMatchObject({ code: 'MESSAGE_TOO_LONG' });
     await expect(esimfly.esims.status({} as never)).rejects.toMatchObject({ code: 'MISSING_IDENTIFIER' });
     expect(calls).toHaveLength(0);

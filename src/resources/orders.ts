@@ -29,14 +29,19 @@ export class OrdersResource {
    * Always pass `idempotencyKey` (your own order id): a retry with the same key returns the
    * original order (`duplicate: true`) instead of charging twice. When a key is present the
    * SDK retries once on network errors / 5xx; without one it never retries.
+   *
+   * Some packages provision one eSIM at a time; if only part of a multi-eSIM order could be
+   * provisioned, the response has `quantity < requestedQuantity`, you are charged for
+   * `quantity` only, and `note` explains — order the remainder separately.
    */
   async create(params: CreateOrderParams): Promise<CreateOrderResponse> {
     if (!params.packageCode) {
       throw new ESIMflyError('packageCode is required', { code: 'MISSING_PACKAGE_CODE' });
     }
-    if (params.quantity !== undefined && (params.quantity < 1 || params.quantity > 10)) {
-      throw new ESIMflyError('quantity must be between 1 and 10 — create several orders for more', {
-        code: 'MISSING_FIELDS',
+    if (params.quantity !== undefined && (!Number.isInteger(params.quantity) || params.quantity < 1 || params.quantity > 10)) {
+      // Same rule and code as the API: a whole number from 1 to 10
+      throw new ESIMflyError('quantity must be a whole number between 1 and 10 — create several orders for more', {
+        code: 'INVALID_QUANTITY',
       });
     }
     const body: Record<string, unknown> = { packageCode: params.packageCode };

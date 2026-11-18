@@ -1,6 +1,12 @@
 import { ESIMflyError } from '../errors.js';
 import type { HttpClient } from '../http.js';
-import type { CreateTopupParams, TopupPackagesPage, TopupResponse } from '../types.js';
+import type {
+  CreateTopupParams,
+  TopupPackagesPage,
+  TopupResponse,
+  TopupStatus,
+  TopupStatusResponse,
+} from '../types.js';
 
 export class TopupsResource {
   constructor(private readonly http: HttpClient) {}
@@ -20,8 +26,14 @@ export class TopupsResource {
   }
 
   /**
-   * Add a package to an existing eSIM. Not idempotent — the SDK never retries this. On a
-   * timeout, check `esims.usage({ iccid })` before trying again.
+   * Add a package to an existing eSIM. A top-up always applies (and charges for) exactly
+   * one package.
+   *
+   * Always pass `idempotencyKey` (your own top-up id): a retry with the same key returns
+   * the original top-up (`duplicate: true`) instead of applying and charging it again, and
+   * the SDK then retries once on network errors / 5xx. Without a key the SDK never retries,
+   * and a concurrent identical top-up (same eSIM + package) is rejected with 409
+   * `DUPLICATE_REQUEST` — check `esims.usage({ iccid })` before trying again.
    */
   async create(params: CreateTopupParams): Promise<TopupResponse> {
     if (!params.iccid || !params.packageCode) {
@@ -29,6 +41,25 @@ export class TopupsResource {
     }
     const body: Record<string, unknown> = { iccid: params.iccid, packageCode: params.packageCode };
     if (params.quantity !== undefined) body.quantity = params.quantity;
-    return this.http.request<TopupResponse>({ method: 'POST', path: '/topup/order', body, idempotent: false });
+    if (params.idempotencyKey) body.idempotency_key = params.idempotencyKey;
+    return this.http.request<TopupResponse>({
+      method: 'POST',
+      path: '/topup/order',
+      body,
+      idempotent: Boolean(params.idempotencyKey),
+    });
+  }
+
+  /** Status of a top-up by the `orderReference` its `create` call returned. */
+  async get(orderReference: string): Promise<TopupStatus> {
+    if (!orderReference) {
+      throw new ESIMflyError('orderReference is required', { code: 'MISSING_ORDER_REFERENCE' });
+    }
+    const res = await this.http.request<TopupStatusResponse>({
+      method: 'GET',
+      path: '/topup/order',
+      query: { orderReference },
+    });
+    return res.order;
   }
 }

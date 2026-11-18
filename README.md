@@ -119,9 +119,14 @@ try {
 const usage = await esimfly.esims.usage({ iccid });
 console.log(`${usage.data.remaining_mb} MB left, expires ${usage.validity.expires_at}`);
 
-// Top-up screen
+// Top-up screen — pass your own top-up id so a retry can never apply it twice
 const { packages } = await esimfly.topups.packages({ iccid, limit: 100 });
-await esimfly.topups.create({ iccid, packageCode: packages[0].package_code });
+const topup = await esimfly.topups.create({
+  iccid,
+  packageCode: packages[0].package_code,
+  idempotencyKey: `topup-${myTopupId}`, // a replay returns the original top-up with duplicate: true
+});
+const topupStatus = await esimfly.topups.get(topup.orderReference);
 
 // Support console — live from the network, throttle per eSIM
 const live = await esimfly.esims.status({ iccid });
@@ -209,9 +214,11 @@ try {
 }
 ```
 
-Retries: GETs and orders that carry an `idempotencyKey` are retried up to `maxRetries` (default 2)
-on network errors, timeouts and 5xx, always with a fresh request id. Top-ups and orders without a
-key are never retried automatically — on a timeout, check `esims.usage({ iccid })` before retrying.
+Retries: GETs, and orders and top-ups that carry an `idempotencyKey`, are retried up to `maxRetries`
+(default 2) on network errors, timeouts and 5xx, always with a fresh request id. Orders and top-ups
+without a key are never retried automatically — on a timeout, check `esims.usage({ iccid })` before
+retrying. Without a key, a second identical request sent while the first is still running is
+rejected with `DUPLICATE_REQUEST` (409) before anything is charged.
 
 Rate limits are per API key (typically 100/min, 1,000/h, 10,000/day). The last response's headers
 are on `esimfly.rateLimit` (`limit`, `remaining`, `reset`); a rejection surfaces as `RATE_LIMIT_EXCEEDED`.
@@ -238,7 +245,7 @@ new ESIMfly({
 | `packages` | `list(params)`, `listAll(options)` (async iterator), `sync(handler, options)` |
 | `orders` | `create(params)`, `get(orderReference)`, `waitForEsim(orderReference, options)`, `list(params)` |
 | `esims` | `list(params)`, `find(iccid)`, `usage({ iccid } \| { orderId })`, `status(id)`, `networkEvents(id)`, `usageReport(id, days)`, `suspend(id)`, `activate(id)`, `cancel(id)`, `sendSms(id, message)` |
-| `topups` | `packages({ iccid })`, `create({ iccid, packageCode })` |
+| `topups` | `packages({ iccid })`, `create({ iccid, packageCode, idempotencyKey })`, `get(orderReference)` |
 | `webhooks` | `get()`, `set({ webhookUrl, events })` |
 | helpers | `verifyWebhookSignature(rawBody, header, secret)`, `constructWebhookEvent(rawBody, header, secret)`, `signRequest(...)` |
 

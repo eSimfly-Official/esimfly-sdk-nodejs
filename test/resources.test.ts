@@ -89,6 +89,39 @@ describe('esims / topups / webhooks resources', () => {
     ]);
   });
 
+  it('topups: idempotency key in the body, retried only when present, status by reference', async () => {
+    // Keyed top-up: sent as idempotency_key and retried after a 5xx
+    const keyed = mockFetch([
+      jsonResponse({ success: false, message: 'boom' }, 502),
+      jsonResponse({ success: true, orderReference: 't1', iccid: '89', duplicate: true, status: 'completed', amount: 1.5, currency: 'USD', packageName: 'Top-up' }),
+    ]);
+    const client = new ESIMfly({ ...CREDS, fetch: keyed.fetch, maxRetries: 1 });
+    const replay = await client.topups.create({ iccid: '89', packageCode: 'T1', idempotencyKey: 'my-topup-1' });
+    expect(replay.duplicate).toBe(true);
+    expect(keyed.calls).toHaveLength(2);
+    expect(JSON.parse(keyed.calls[0]!.body!)).toEqual({ iccid: '89', packageCode: 'T1', idempotency_key: 'my-topup-1' });
+    // a retry is a new signed request, never a replay of the same request id
+    expect(keyed.calls[0]!.headers['rt-requestid']).not.toBe(keyed.calls[1]!.headers['rt-requestid']);
+
+    // Unkeyed top-up: never retried
+    const unkeyed = mockFetch(jsonResponse({ success: false, message: 'boom' }, 502));
+    const client2 = new ESIMfly({ ...CREDS, fetch: unkeyed.fetch, maxRetries: 2 });
+    await expect(client2.topups.create({ iccid: '89', packageCode: 'T1' })).rejects.toBeInstanceOf(Error);
+    expect(unkeyed.calls).toHaveLength(1);
+
+    // Concurrent duplicate surfaces with the API code
+    const busy = mockFetch(jsonResponse({ success: false, code: 'DUPLICATE_REQUEST', message: 'already being processed' }, 409));
+    const client3 = new ESIMfly({ ...CREDS, fetch: busy.fetch });
+    await expect(client3.topups.create({ iccid: '89', packageCode: 'T1' })).rejects.toMatchObject({ code: 'DUPLICATE_REQUEST', status: 409 });
+
+    // Status lookup
+    const status = mockFetch(jsonResponse({ success: true, order: { orderReference: 't1', status: 'completed', packageCode: 'T1' } }));
+    const client4 = new ESIMfly({ ...CREDS, fetch: status.fetch });
+    const order = await client4.topups.get('t1');
+    expect(order.status).toBe('completed');
+    expect(status.calls[0]!.url).toBe('https://esimfly.net/api/v1/business/topup/order?orderReference=t1');
+  });
+
   it('esims.find returns the exact ICCID match or null', async () => {
     const { fetch } = mockFetch(jsonResponse({ success: true, data: { esims: [{ iccid: '111' }, { iccid: '222' }], pagination: { page: 1, limit: 5, total: 2, total_pages: 1 } } }));
     const esimfly = new ESIMfly({ ...CREDS, fetch });

@@ -1,6 +1,10 @@
 /* Response shapes of the eSIMfly Business API v1. Field names match the API exactly. */
 
-export type Currency = 'USD' | 'IQD' | 'EUR' | (string & {});
+/**
+ * The account's wallet currency. Prices (`cost`, `amount`, ...) are quoted and charged in it:
+ * USD as-is, IQD at the stored rate, EUR / CHF / NOK at the daily charge rate.
+ */
+export type Currency = 'USD' | 'IQD' | 'EUR' | 'CHF' | 'NOK' | (string & {});
 
 export interface Pagination {
   page: number;
@@ -23,7 +27,11 @@ export interface Balance {
 
 // ---- Packages ------------------------------------------------------------------------------
 
-export type PackageType = 'local' | 'regional' | 'global' | 'enterprise' | (string & {});
+/** `localesim` = a single-country plan on a local carrier profile (e.g. Japan, Russia). */
+export type PackageType = 'local' | 'localesim' | 'regional' | 'global' | 'enterprise' | (string & {});
+
+/** A voice / SMS allowance: a count, or `'unlimited'`. */
+export type Allowance = number | 'unlimited';
 
 export interface PackageOperator {
   operatorName: string;
@@ -59,25 +67,43 @@ export interface Package {
   /** Your buy price in `currency`. Apply your own margin. */
   cost: number;
   currency: Currency;
-  features: { voice_minutes?: number; sms_count?: number; is_rechargeable?: boolean };
+  /** The same buy price in USD, before conversion to `currency` (some providers only). */
+  cost_usd?: number | null;
+  features: { voice_minutes?: Allowance; sms_count?: Allowance; is_rechargeable?: boolean };
   is_unlimited: boolean;
   has_voice?: boolean;
   has_sms?: boolean;
-  /** ISO alpha-2 codes covered (eSIMfly-network packages). */
+  /** ISO alpha-2 codes covered (eSIMfly-network and phone-line packages). */
   countries?: string[];
   locationNetworkList?: PackageLocationNetwork[];
   networks?: PackageNetwork[];
-  provider?: string;
-  // O2 / Vodafone / Bouygues extras
+  provider?: string | null;
+  flag_url?: string | null;
+  // Phone-number line extras (UK / EU / Spain / France lines)
   phone_number?: { country?: string; prefix?: string } | null;
   network_carrier?: string | null;
   has_5g?: boolean;
   has_hotspot?: boolean;
   can_extend?: boolean;
   is_recurring?: boolean;
-  activation_policy?: 'immediate' | 'first_use' | (string & {});
+  activation_policy?: 'immediate' | 'first_use' | 'on_first_connection' | (string & {});
   data_breakdown?: { uk_data_gb?: number; roaming_data_gb?: number } | null;
-  voice_details?: Record<string, unknown> | null;
+  /**
+   * Phone-number lines: `data_amount_gb` is the home-country allowance; this is the
+   * allowance usable while roaming in `zone` (e.g. "EU", "EU27 + UK").
+   */
+  roaming?: { data_gb: number; zone: string | null } | null;
+  /** The provider's own wording of the voice allowance, e.g. "Unlimited Spain + 1'000 min International". */
+  voice_description?: string | null;
+  voice_details?: {
+    uk_calls_unlimited?: boolean;
+    uk_texts_unlimited?: boolean;
+    eu_minutes?: Allowance | null;
+    eu_texts?: Allowance | null;
+    international_minutes?: Allowance | null;
+    international_texts?: Allowance | null;
+    sms_inbound_only?: boolean;
+  } | null;
   [extra: string]: unknown;
 }
 
@@ -98,7 +124,7 @@ export interface PackagesPage {
 
 export interface CreateOrderParams {
   packageCode: string;
-  /** 1–10. Default 1. */
+  /** Whole number 1–10. Default 1. */
   quantity?: number;
   /**
    * Your own unique id for this purchase (max 200 chars). A retry with the same key returns the
@@ -130,6 +156,8 @@ export interface OrderedEsim {
   total_duration?: number | null;
   expired_time?: string | null;
   isPending: boolean;
+  /** The line's phone number, for phone-number packages that return it at order time. */
+  phoneNumber?: string | null;
 }
 
 export interface CreateOrderResponse {
@@ -143,11 +171,22 @@ export interface CreateOrderResponse {
   lpaString?: string;
   qrCodeUrl?: string;
   directAppleInstallUrl?: string;
+  directAndroidInstallUrl?: string;
   paymentMethod?: 'balance';
   status: 'completed' | 'pending_details' | (string & {});
+  /** Total charged, in `currency`. */
   amount: number;
   profit?: number;
   final_price?: number;
+  /** eSIMs actually provisioned (and charged for). Lower than `requestedQuantity` on a partial fill. */
+  quantity?: number;
+  /** eSIMs asked for. */
+  requestedQuantity?: number;
+  /** Set on partial fills and on orders still being provisioned. */
+  note?: string;
+  /** Asynchronously provisioned packages: the provider and the per-order callback URL, if given. */
+  provider?: string;
+  callbackUrl?: string | null;
   processing_time_ms?: number;
   isPending?: boolean;
   /** True when this response is the replay of an earlier order with the same idempotency key. */
@@ -401,7 +440,13 @@ export interface TopupPackagesPage {
 export interface CreateTopupParams {
   iccid: string;
   packageCode: string;
+  /** Accepted for compatibility; a top-up always applies (and charges for) exactly one package. */
   quantity?: number;
+  /**
+   * Your own unique id for this top-up (max 200 chars). A retry with the same key returns the
+   * original top-up instead of applying and charging it again. Strongly recommended.
+   */
+  idempotencyKey?: string;
 }
 
 export interface TopupResponse {
@@ -409,14 +454,44 @@ export interface TopupResponse {
   message: string;
   orderReference: string;
   iccid: string;
-  packageName: string;
-  newBalance: number;
+  /** null only on a `duplicate` replay whose original order row could not be read. */
+  packageName: string | null;
+  /** Not included on a `duplicate` replay — call `balance.get()` if you need it then. */
+  newBalance?: number;
   currency: Currency;
   status: 'completed' | (string & {});
-  amount: number;
+  /** null only on a `duplicate` replay whose original order row could not be read. */
+  amount: number | null;
   profit?: number;
   processing_time_ms?: number;
-  esimData?: { newTotalVolumeGB: number; newRemainingVolumeGB: number; expiredTime: string };
+  esimData?: { newTotalVolumeGB: number | null; newRemainingVolumeGB: number | null; expiredTime: string | null };
+  /** True when this response is the replay of an earlier top-up with the same idempotency key. */
+  duplicate?: boolean;
+}
+
+/**
+ * A top-up's status. Completed top-ups carry the order fields; one still being processed
+ * comes back with only `orderReference`, `status`, `details` and `created_at`.
+ */
+export interface TopupStatus {
+  orderReference: string;
+  status: string;
+  id?: number;
+  packageName?: string;
+  packageCode?: string;
+  amount?: number;
+  finalPrice?: number | null;
+  orderDate?: string | null;
+  paymentMethod?: string | null;
+  paymentStatus?: string | null;
+  /** In-progress top-ups: the processing record. */
+  details?: Record<string, unknown> | null;
+  created_at?: string;
+}
+
+export interface TopupStatusResponse {
+  success: true;
+  order: TopupStatus;
 }
 
 // ---- Webhooks ------------------------------------------------------------------------------
