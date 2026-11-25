@@ -40,7 +40,7 @@ export interface RequestOptions {
 }
 
 export const DEFAULT_BASE_URL = 'https://esimfly.net/api/v1/business';
-export const SDK_VERSION = '0.2.0';
+export const SDK_VERSION = '0.3.0';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 

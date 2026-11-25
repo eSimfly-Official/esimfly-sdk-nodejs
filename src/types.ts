@@ -73,7 +73,10 @@ export interface Package {
   is_unlimited: boolean;
   has_voice?: boolean;
   has_sms?: boolean;
-  /** ISO alpha-2 codes covered (eSIMfly-network and phone-line packages). */
+  /**
+   * ISO alpha-2 codes covered (eSIMfly-network and phone-line packages). For a local plan with
+   * roaming: the home country and every roaming country.
+   */
   countries?: string[];
   locationNetworkList?: PackageLocationNetwork[];
   networks?: PackageNetwork[];
@@ -104,11 +107,26 @@ export interface Package {
     international_texts?: Allowance | null;
     sms_inbound_only?: boolean;
   } | null;
+  // Plan details (some providers; missing = not supplied)
+  /** Network generation, e.g. "4G", "5G" or "4G/5G" (5G where available, 4G elsewhere). */
+  speed?: string | null;
+  /** Country the data breaks out to the internet in — where the eSIM's IP appears to be, e.g. "Netherlands". */
+  breakout_country?: string | null;
+  /** ISO alpha-2 code of `breakout_country`, e.g. "NL". */
+  breakout_country_code?: string | null;
+  /** Day-based plans: high-speed GB per day (e.g. 5 for "5 GB/day"); null when no daily cap is stated. */
+  daily_data_gb?: number | null;
+  /**
+   * Provider-stated restrictions and setup steps in English — show them to your customer
+   * before purchase, e.g. "Hotspot / tethering is not supported".
+   */
+  notes?: string[];
   [extra: string]: unknown;
 }
 
 export interface ListPackagesParams {
   search?: string;
+  /** `local` includes `localesim` (Local eSIMs); `localesim` returns only those. */
   type?: PackageType;
   page?: number;
   /** Max 100. */
@@ -316,6 +334,19 @@ export interface Esim {
   sim_status?: string | null;
   esim_status?: string | null;
   profile_status?: string | null;
+  /**
+   * 6-digit installation ePIN that some eSIMs ask for on the phone while installing — give it
+   * to your customer together with the QR code. Null when the eSIM needs none.
+   */
+  install_pin?: string | null;
+  /** SIM PIN delivered with the eSIM (some eSIMs only), entered if the phone asks for a SIM PIN. */
+  sim_pin?: string | null;
+  /** APN to enter by hand when mobile data may need it; null = configured automatically. */
+  apn?: string | null;
+  /** Country the data breaks out to the internet in (where the eSIM's IP appears to be). */
+  breakout_country?: string | null;
+  /** ISO alpha-2 code of `breakout_country`. */
+  breakout_country_code?: string | null;
   [extra: string]: unknown;
 }
 

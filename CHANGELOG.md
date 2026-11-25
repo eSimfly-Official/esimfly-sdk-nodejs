@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 — 2026-11-26
+
+Types for the plan and eSIM detail the Business API now returns. No breaking changes.
+
+### Added
+
+- Package fields (some providers): `speed` (e.g. `"4G/5G"`), `breakout_country` /
+  `breakout_country_code` (the country the eSIM's IP appears to be in), `daily_data_gb`
+  (day-based plans) and `notes` — provider-stated restrictions and setup steps in English
+  (no hotspot, throttling, APN, installation ePIN …) to show customers before purchase.
+- eSIM fields: `install_pin` (6-digit ePIN some eSIMs ask for while installing — show it with
+  the QR code), `sim_pin`, `apn` (set only when a manual APN may be needed) and
+  `breakout_country` / `breakout_country_code`.
+
+### Changed
+
+- `packages.list({ type: 'local' })` now also returns `localesim` packages (Local eSIMs) — a
+  server-side fix; `type: 'localesim'` returns only those.
+- Package `countries` lists the home country and every roaming country for local plans that
+  include roaming (server-side).
+
 ## 0.2.0 — 2026-11-19
 
 Catches the SDK up with the Business API changes since 0.1.0.
