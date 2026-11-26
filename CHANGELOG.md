@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.4.0 — 2026-11-26
+
+Phone-number lines: renew, replace the number, monthly auto-renew. Plus response clean-ups.
+
+### Added
+
+- `esims.renewQuote(id)` / `esims.renew(id, { idempotencyKey })` — renew a phone-number line
+  (`can_extend: true`) by one period from your balance, up to 7 days after it expired.
+  `status: 'processing'` means you were charged and eSIMfly completes the extension.
+- `esims.replaceEligibility(id)` / `esims.replace(id, { reason })` — a free new number when the
+  line's number is still registered to someone else's WhatsApp / Telegram / Apple ID (within 3
+  days of purchase, once per order). Returns the new eSIM to install; repeats are safe.
+- Monthly auto-renew from your balance, off by default: `esims.autoRenew(id)`,
+  `esims.setAutoRenew(id, true | false | null)`, `esims.accountAutoRenew()`,
+  `esims.setAccountAutoRenew(enabled)`, and `orders.create({ ..., autoRenew: true })`.
+
+### Changed
+
+- `CreateOrderParams.recurring` is deprecated and ignored by the API: phone-number lines are
+  always sold for one period — renew them or switch on auto-renew.
+- Phone-number lines can be cancelled with `esims.cancel()` within 3 days of purchase (full
+  refund to your balance).
+
+### Removed
+
+- `Package.provider` and `CreateOrderResult.provider` — the API no longer returns them.
+- Order lookups return `iccid: null` (with `isPending: true`) while an eSIM is still being
+  provisioned, instead of a placeholder value; `TopupStatus.details` is reduced to `status`,
+  `message`, `esim_id`, `topup_order_id`.
+
 ## 0.3.0 — 2026-11-26
 
 Types for the plan and eSIM detail the Business API now returns. No breaking changes.

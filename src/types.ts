@@ -80,7 +80,6 @@ export interface Package {
   countries?: string[];
   locationNetworkList?: PackageLocationNetwork[];
   networks?: PackageNetwork[];
-  provider?: string | null;
   flag_url?: string | null;
   // Phone-number line extras (UK / EU / Spain / France lines)
   phone_number?: { country?: string; prefix?: string } | null;
@@ -149,8 +148,16 @@ export interface CreateOrderParams {
    * original order instead of charging again. Strongly recommended.
    */
   idempotencyKey?: string;
-  /** O2 / Vodafone packages with `is_recurring` only. */
+  /**
+   * @deprecated Ignored since 0.4.0 — phone-number lines are always sold for one period. Extend
+   * them with `esims.renew()`, or pass `autoRenew: true` to renew every month from your balance.
+   */
   recurring?: boolean;
+  /**
+   * Phone-number packages (`can_extend: true`) only: renew the line every month from your balance,
+   * shortly before it runs out. Can be changed later with `esims.setAutoRenew()`.
+   */
+  autoRenew?: boolean;
   /** Per-order webhook URL for asynchronously provisioned packages. */
   callbackUrl?: string;
 }
@@ -202,9 +209,10 @@ export interface CreateOrderResponse {
   requestedQuantity?: number;
   /** Set on partial fills and on orders still being provisioned. */
   note?: string;
-  /** Asynchronously provisioned packages: the provider and the per-order callback URL, if given. */
-  provider?: string;
+  /** Asynchronously provisioned packages: the per-order callback URL, if given. */
   callbackUrl?: string | null;
+  /** Only when the order asked for `autoRenew`: whether monthly auto-renew was switched on. */
+  autoRenew?: boolean;
   processing_time_ms?: number;
   isPending?: boolean;
   /** True when this response is the replay of an earlier order with the same idempotency key. */
@@ -449,6 +457,94 @@ export interface CancelResult {
   cancel_results: Array<{ esimId: number; iccid: string; success: boolean; refundAmount?: number; error?: string }>;
 }
 
+// ---- Phone-number lines: renew / replace / auto-renew ---------------------------------------
+
+/** Price and eligibility of one renewal (`esims.renewQuote()`) — nothing is charged. */
+export interface RenewQuote {
+  iccid: string;
+  esimId: number;
+  renewable: boolean;
+  /** Why it cannot be renewed right now, when `renewable` is false. */
+  reason: string | null;
+  /** Price of one period, in `currency` (your balance currency). */
+  price: number;
+  currency: Currency;
+  /** Days one renewal adds. */
+  days: number;
+  expiresAt: string | null;
+  /** A paid renewal of this line is already being completed. */
+  pendingRenewal: boolean;
+}
+
+export interface RenewParams {
+  /** Your own unique id for this renewal. A retry with the same key returns the first renewal. */
+  idempotencyKey?: string;
+}
+
+export interface RenewResult {
+  /**
+   * `completed`: the line was extended (`newExpiryDate` set). `processing`: you were charged and the
+   * extension is being completed by eSIMfly — the new expiry appears on the eSIM once done.
+   */
+  status: 'completed' | 'processing';
+  iccid: string;
+  esimId: number;
+  renewalReference: string;
+  orderId: number;
+  newExpiryDate: string | null;
+  amount: number;
+  currency: Currency;
+  /** True when this is the replay of an earlier renewal with the same idempotency key. */
+  duplicate: boolean;
+}
+
+export interface ReplaceEligibility {
+  iccid: string;
+  esimId: number;
+  replaceable: boolean;
+  reason: string | null;
+  /** End of the 3-day window. */
+  availableUntil: string | null;
+}
+
+export interface ReplaceParams {
+  /** Why the number is unusable (stored for support), e.g. "linked to another WhatsApp account". */
+  reason?: string;
+}
+
+/** The new line after `esims.replace()` — install it; the previous eSIM no longer works. */
+export interface ReplaceResult {
+  previous: { iccid: string; esimId: number; phoneNumber: string | null };
+  esim: {
+    iccid: string;
+    esimId: number;
+    phoneNumber: string | null;
+    activationCode: string | null;
+    qrCodeUrl: string | null;
+    appleInstallUrl: string | null;
+    androidInstallUrl: string | null;
+    expiresAt: string | null;
+  };
+  /** True when this replacement had already happened — the same new line is returned. */
+  duplicate: boolean;
+}
+
+export interface AutoRenewState {
+  iccid: string;
+  esimId: number;
+  /** What happens: true = the line renews every month from your balance. */
+  autoRenew: boolean;
+  /** Set for this line; null = it follows `accountDefault`. */
+  lineSetting: boolean | null;
+  accountDefault: boolean;
+  expiresAt: string | null;
+  /** From when the next renewal is attempted (2 days before expiry); null when off. */
+  nextRenewalFrom: string | null;
+  /** `renewed` · `pending` · `insufficient_balance` · `not_renewable` · `error`. */
+  lastResult: string | null;
+  lastAttemptAt: string | null;
+}
+
 // ---- Top-ups -------------------------------------------------------------------------------
 
 export interface TopupPackage {
@@ -515,7 +611,7 @@ export interface TopupStatus {
   orderDate?: string | null;
   paymentMethod?: string | null;
   paymentStatus?: string | null;
-  /** In-progress top-ups: the processing record. */
+  /** In-progress top-ups: `status`, and when known `message`, `esim_id`, `topup_order_id`. */
   details?: Record<string, unknown> | null;
   created_at?: string;
 }

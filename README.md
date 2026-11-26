@@ -140,6 +140,29 @@ await esimfly.esims.sendSms({ iccid }, 'Your eSIM is ready. Enable Data Roaming 
 await esimfly.esims.cancel({ iccid });    // only before installation — refunds to your balance
 ```
 
+### Phone-number lines (packages with `can_extend: true`)
+
+Phone-number lines are sold for one period (usually 30 days). Keep them alive from your balance:
+
+```ts
+// Renew by one period — quote first, then charge (idempotent with a key)
+const quote = await esimfly.esims.renewQuote({ iccid });           // { renewable, price, currency, days, expiresAt }
+const renewal = await esimfly.esims.renew({ iccid }, { idempotencyKey: `renew-${iccid}-${quote.expiresAt}` });
+// renewal.status === 'processing' → charged; eSIMfly completes the extension (new expiry appears on the eSIM)
+
+// Or renew automatically every month (off by default) — per line, or for the whole account
+await esimfly.esims.setAutoRenew({ iccid }, true);                  // null = follow the account default
+await esimfly.esims.setAccountAutoRenew(true);
+// …or at purchase: orders.create({ packageCode, autoRenew: true })
+
+// Number still registered to someone else's WhatsApp / Apple ID? Swap it — free,
+// within 3 days of purchase, once per order. Install the returned eSIM; the old one stops working.
+const { esim } = await esimfly.esims.replace({ iccid }, { reason: 'Linked to another WhatsApp account' });
+```
+
+Phone-number lines can also be cancelled with `esims.cancel()` within 3 days of purchase (full
+refund to your balance).
+
 ## Webhooks
 
 Subscribe once, then react to events instead of polling.
@@ -244,7 +267,7 @@ new ESIMfly({
 | `balance` | `get()` |
 | `packages` | `list(params)`, `listAll(options)` (async iterator), `sync(handler, options)` |
 | `orders` | `create(params)`, `get(orderReference)`, `waitForEsim(orderReference, options)`, `list(params)` |
-| `esims` | `list(params)`, `find(iccid)`, `usage({ iccid } \| { orderId })`, `status(id)`, `networkEvents(id)`, `usageReport(id, days)`, `suspend(id)`, `activate(id)`, `cancel(id)`, `sendSms(id, message)` |
+| `esims` | `list(params)`, `find(iccid)`, `usage({ iccid } \| { orderId })`, `status(id)`, `networkEvents(id)`, `usageReport(id, days)`, `suspend(id)`, `activate(id)`, `cancel(id)`, `sendSms(id, message)`, `renewQuote(id)`, `renew(id, { idempotencyKey })`, `replaceEligibility(id)`, `replace(id, { reason })`, `autoRenew(id)`, `setAutoRenew(id, enabled)`, `accountAutoRenew()`, `setAccountAutoRenew(enabled)` |
 | `topups` | `packages({ iccid })`, `create({ iccid, packageCode, idempotencyKey })`, `get(orderReference)` |
 | `webhooks` | `get()`, `set({ webhookUrl, events })` |
 | helpers | `verifyWebhookSignature(rawBody, header, secret)`, `constructWebhookEvent(rawBody, header, secret)`, `signRequest(...)` |

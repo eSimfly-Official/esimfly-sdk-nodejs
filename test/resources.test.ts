@@ -89,6 +89,45 @@ describe('esims / topups / webhooks resources', () => {
     ]);
   });
 
+  it('phone-number lines: renew / replace / auto-renew paths and bodies', async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse({ success: true, data: { ok: true } }));
+    const esimfly = new ESIMfly({ ...CREDS, fetch });
+    await esimfly.esims.renewQuote({ iccid: '89' });
+    await esimfly.esims.renew({ esimId: 7 }, { idempotencyKey: 'r-1' });
+    await esimfly.esims.replaceEligibility({ iccid: '89' });
+    await esimfly.esims.replace({ iccid: '89' }, { reason: 'WhatsApp taken' });
+    await esimfly.esims.autoRenew({ iccid: '89' });
+    await esimfly.esims.setAutoRenew({ iccid: '89' }, null);
+    await esimfly.esims.accountAutoRenew();
+    await esimfly.esims.setAccountAutoRenew(true);
+    const summary = calls.map((c) => `${c.method} ${c.url.replace('https://esimfly.net/api/v1/business', '')} ${c.body ?? ''}`.trim());
+    expect(summary).toEqual([
+      'GET /esims/renew?iccid=89',
+      'POST /esims/renew {"esimId":7,"idempotencyKey":"r-1"}',
+      'GET /esims/replace?iccid=89',
+      'POST /esims/replace {"iccid":"89","reason":"WhatsApp taken"}',
+      'GET /esims/auto-renew?iccid=89',
+      'POST /esims/auto-renew {"iccid":"89","enabled":null}',
+      'GET /esims/auto-renew',
+      'POST /esims/auto-renew {"accountDefault":true}',
+    ]);
+  });
+
+  it('renew: a 202 "processing" is a success; retried only with an idempotency key', async () => {
+    const processing = { success: true, data: { status: 'processing', iccid: '89', esimId: 7, renewalReference: 'r', orderId: 1, newExpiryDate: null, amount: 5, currency: 'USD', duplicate: false } };
+    const ok = mockFetch(jsonResponse(processing, 202));
+    const res = await new ESIMfly({ ...CREDS, fetch: ok.fetch }).esims.renew({ iccid: '89' });
+    expect(res.status).toBe('processing');
+
+    const unkeyed = mockFetch(jsonResponse({ success: false, message: 'boom' }, 502));
+    await expect(new ESIMfly({ ...CREDS, fetch: unkeyed.fetch, maxRetries: 2 }).esims.renew({ iccid: '89' })).rejects.toBeInstanceOf(Error);
+    expect(unkeyed.calls).toHaveLength(1);
+
+    const keyed = mockFetch([jsonResponse({ success: false, message: 'boom' }, 502), jsonResponse(processing, 202)]);
+    await new ESIMfly({ ...CREDS, fetch: keyed.fetch, maxRetries: 1 }).esims.renew({ iccid: '89' }, { idempotencyKey: 'k' });
+    expect(keyed.calls).toHaveLength(2);
+  });
+
   it('topups: idempotency key in the body, retried only when present, status by reference', async () => {
     // Keyed top-up: sent as idempotency_key and retried after a 5xx
     const keyed = mockFetch([

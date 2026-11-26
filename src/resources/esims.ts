@@ -1,6 +1,7 @@
 import { ESIMflyError } from '../errors.js';
 import type { HttpClient } from '../http.js';
 import type {
+  AutoRenewState,
   CancelResult,
   Esim,
   EsimIdentifier,
@@ -9,6 +10,12 @@ import type {
   EsimsPage,
   ListEsimsParams,
   NetworkEvents,
+  RenewParams,
+  RenewQuote,
+  RenewResult,
+  ReplaceEligibility,
+  ReplaceParams,
+  ReplaceResult,
   SuspendResult,
   UsageReport,
 } from '../types.js';
@@ -120,6 +127,100 @@ export class EsimsResource {
       method: 'POST',
       path: '/esims/cancel',
       body: identifierBody(id),
+    });
+    return res.data;
+  }
+
+  // ---- Phone-number lines (packages with `can_extend: true`) ---------------------------------
+
+  /** Price and eligibility of renewing a phone-number line by one period. Nothing is charged. */
+  async renewQuote(id: EsimIdentifier): Promise<RenewQuote> {
+    const res = await this.http.request<{ success: true; data: RenewQuote }>({
+      method: 'GET',
+      path: '/esims/renew',
+      query: identifierBody(id) as Record<string, string | number>,
+    });
+    return res.data;
+  }
+
+  /**
+   * Renew a phone-number line by one period (usually 30 days), paid from your balance. Possible
+   * until 7 days after it expired. Pass an `idempotencyKey` so a retry never charges twice — the
+   * call is only retried automatically when you do. `status: 'processing'` means you were charged
+   * and eSIMfly is completing the extension; the new expiry appears on the eSIM once done.
+   */
+  async renew(id: EsimIdentifier, params: RenewParams = {}): Promise<RenewResult> {
+    const res = await this.http.request<{ success: true; data: RenewResult }>({
+      method: 'POST',
+      path: '/esims/renew',
+      body: { ...identifierBody(id), ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}) },
+      idempotent: !!params.idempotencyKey,
+    });
+    return res.data;
+  }
+
+  /** Whether the line's number can be replaced right now (within 3 days of purchase, once per order). */
+  async replaceEligibility(id: EsimIdentifier): Promise<ReplaceEligibility> {
+    const res = await this.http.request<{ success: true; data: ReplaceEligibility }>({
+      method: 'GET',
+      path: '/esims/replace',
+      query: identifierBody(id) as Record<string, string | number>,
+    });
+    return res.data;
+  }
+
+  /**
+   * Swap a phone-number line for a new number, free — for a number still registered to someone
+   * else's WhatsApp / Telegram / Apple ID. The old eSIM stops working; install the returned one.
+   * Safe to repeat: a replacement that already happened returns the same new line (`duplicate`).
+   */
+  async replace(id: EsimIdentifier, params: ReplaceParams = {}): Promise<ReplaceResult> {
+    const res = await this.http.request<{ success: true; data: ReplaceResult }>({
+      method: 'POST',
+      path: '/esims/replace',
+      body: { ...identifierBody(id), ...(params.reason ? { reason: params.reason } : {}) },
+      idempotent: true,
+    });
+    return res.data;
+  }
+
+  /** The line's monthly auto-renew setting (renewed from your balance shortly before it runs out). */
+  async autoRenew(id: EsimIdentifier): Promise<AutoRenewState> {
+    const res = await this.http.request<{ success: true; data: AutoRenewState }>({
+      method: 'GET',
+      path: '/esims/auto-renew',
+      query: identifierBody(id) as Record<string, string | number>,
+    });
+    return res.data;
+  }
+
+  /** Turn monthly auto-renew on/off for one line; `null` makes it follow your account default. */
+  async setAutoRenew(id: EsimIdentifier, enabled: boolean | null): Promise<AutoRenewState> {
+    const res = await this.http.request<{ success: true; data: AutoRenewState }>({
+      method: 'POST',
+      path: '/esims/auto-renew',
+      body: { ...identifierBody(id), enabled },
+      idempotent: true,
+    });
+    return res.data;
+  }
+
+  /** Your account default for phone lines without their own auto-renew setting. */
+  async accountAutoRenew(): Promise<{ accountDefault: boolean }> {
+    const res = await this.http.request<{ success: true; data: { accountDefault: boolean } }>({
+      method: 'GET',
+      path: '/esims/auto-renew',
+    });
+    return res.data;
+  }
+
+  /** Auto-renew every phone line that has no setting of its own (off by default). */
+  async setAccountAutoRenew(enabled: boolean): Promise<{ accountDefault: boolean }> {
+    const res = await this.http.request<{ success: true; data: { accountDefault: boolean } }>({
+      method: 'POST',
+      path: '/esims/auto-renew',
+      body: { accountDefault: enabled },
+      idempotent: true,
     });
     return res.data;
   }
