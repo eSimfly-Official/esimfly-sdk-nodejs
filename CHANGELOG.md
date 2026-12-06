@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.0 — 2026-12-06
+
+Types for the plan facts the Business API now returns: hotspot, APN, IP breakout, fair usage
+and when validity starts. No breaking changes — the API already sent these fields, the SDK
+passed them through untyped.
+
+### Added
+
+- `FairUsagePolicy` type: `{ applies, full_speed_gb, period: 'day' | 'plan', speed_after }`.
+- `Package.fair_usage` (unlimited packages), `Package.apn` (the APN to enter if data does not
+  connect by itself; missing = automatic).
+- `Esim.has_hotspot` and `Esim.fair_usage` — the same values as the eSIM's package.
+
+### Changed
+
+- `Package.has_hotspot` and `Package.activation_policy` are documented as plan details for every
+  provider, no longer as phone-number line extras. `activation_policy` says when validity starts
+  (`on_first_connection` / `first_use` = first network connection, `immediate` = at purchase).
+- `Package.validity_days`: `100000` means the plan does not expire.
+- `Esim.apn`: eSIMfly eSIMs now always carry their APN (`plus` or `internet`, depending on the
+  package); other eSIMs only when the provider says data may need a manual APN.
+- README: the catalogue sync example stores the plan facts to show before purchase.
+
 ## 0.4.0 — 2026-11-26
 
 Phone-number lines: renew, replace the number, monthly auto-renew. Plus response clean-ups.

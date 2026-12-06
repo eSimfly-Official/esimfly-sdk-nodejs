@@ -56,6 +56,12 @@ await esimfly.packages.sync(async (packages) => {
       currency: p.currency,
       sellPrice: p.cost * 1.3,         // your margin, your rules
       countries: p.countries ?? [],
+      // Plan facts to show before purchase (missing = not stated by the provider)
+      hotspot: p.has_hotspot,          // true = tethering allowed
+      apn: p.apn,                      // only if data does not connect by itself
+      ipCountry: p.breakout_country,   // where the eSIM's IP appears to be
+      fairUsage: p.fair_usage,         // unlimited plans: { applies, full_speed_gb, period, speed_after }
+      notes: p.notes ?? [],
       lastSeenAt: runStartedAt,
       isActive: true,
     })),

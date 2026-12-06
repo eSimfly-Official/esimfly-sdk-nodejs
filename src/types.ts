@@ -56,6 +56,26 @@ export interface PackageNetwork {
   mnc_code: string | null;
 }
 
+/**
+ * Fair usage policy of an unlimited plan: whether, and when, the speed is reduced.
+ *
+ * - `{ applies: true, full_speed_gb: 3, period: 'day', speed_after: '1 Mbps' }` — 3 GB a day at
+ *   full speed, then 1 Mbps for the rest of the day.
+ * - `{ applies: true, full_speed_gb: 25, period: 'plan', speed_after: '512 kbps' }` — 25 GB for
+ *   the whole plan at full speed, then 512 kbps.
+ * - `{ applies: false, full_speed_gb: null, period: null, speed_after: null }` — truly unlimited,
+ *   never slowed down.
+ */
+export interface FairUsagePolicy {
+  applies: boolean;
+  /** Full-speed GB before the speed is reduced. `null` when `applies` is false. */
+  full_speed_gb: number | null;
+  /** `day`: the allowance resets every day. `plan`: one allowance for the whole plan. */
+  period: 'day' | 'plan' | (string & {}) | null;
+  /** Speed once the allowance is used, e.g. "1 Mbps". `null` when not applicable or not stated. */
+  speed_after: string | null;
+}
+
 export interface Package {
   /** Opaque — store and send back verbatim. */
   package_code: string;
@@ -63,6 +83,10 @@ export interface Package {
   region: string;
   type: PackageType;
   data_amount_gb: number;
+  /**
+   * Validity in days, counted from the moment `activation_policy` says validity starts.
+   * `100000` = the plan does not expire.
+   */
   validity_days: number;
   /** Your buy price in `currency`. Apply your own margin. */
   cost: number;
@@ -81,14 +105,30 @@ export interface Package {
   locationNetworkList?: PackageLocationNetwork[];
   networks?: PackageNetwork[];
   flag_url?: string | null;
+  /**
+   * When validity starts: `on_first_connection` / `first_use` = when the eSIM first connects to a
+   * network; `immediate` = at purchase. Missing when the provider does not say.
+   */
+  activation_policy?: 'immediate' | 'first_use' | 'on_first_connection' | (string & {});
+  /**
+   * Personal hotspot / tethering: `true` = allowed, `false` = not supported. Missing when the
+   * provider does not say.
+   */
+  has_hotspot?: boolean;
+  /**
+   * APN to enter in the phone's mobile data settings if data does not connect by itself (phones
+   * normally set it automatically). Missing when the APN is configured automatically.
+   */
+  apn?: string | null;
+  /** Unlimited packages only: the fair usage policy. Missing on limited packages and when none is stated. */
+  fair_usage?: FairUsagePolicy | null;
   // Phone-number line extras (UK / EU / Spain / France lines)
   phone_number?: { country?: string; prefix?: string } | null;
   network_carrier?: string | null;
   has_5g?: boolean;
-  has_hotspot?: boolean;
   can_extend?: boolean;
+  /** Legacy flag — lines are always sold for one period; use `can_extend` to offer renewals. */
   is_recurring?: boolean;
-  activation_policy?: 'immediate' | 'first_use' | 'on_first_connection' | (string & {});
   data_breakdown?: { uk_data_gb?: number; roaming_data_gb?: number } | null;
   /**
    * Phone-number lines: `data_amount_gb` is the home-country allowance; this is the
@@ -109,9 +149,12 @@ export interface Package {
   // Plan details (some providers; missing = not supplied)
   /** Network generation, e.g. "4G", "5G" or "4G/5G" (5G where available, 4G elsewhere). */
   speed?: string | null;
-  /** Country the data breaks out to the internet in — where the eSIM's IP appears to be, e.g. "Netherlands". */
+  /**
+   * Country the data breaks out to the internet in — where the eSIM's IP appears to be, e.g.
+   * "United Kingdom". Can differ from the country the eSIM is used in.
+   */
   breakout_country?: string | null;
-  /** ISO alpha-2 code of `breakout_country`, e.g. "NL". */
+  /** ISO alpha-2 code of `breakout_country`, e.g. "GB". */
   breakout_country_code?: string | null;
   /** Day-based plans: high-speed GB per day (e.g. 5 for "5 GB/day"); null when no daily cap is stated. */
   daily_data_gb?: number | null;
@@ -349,12 +392,19 @@ export interface Esim {
   install_pin?: string | null;
   /** SIM PIN delivered with the eSIM (some eSIMs only), entered if the phone asks for a SIM PIN. */
   sim_pin?: string | null;
-  /** APN to enter by hand when mobile data may need it; null = configured automatically. */
+  /**
+   * APN to enter in the phone's mobile data settings if data does not connect by itself (phones
+   * normally set it automatically). `null` = configured automatically.
+   */
   apn?: string | null;
+  /** Personal hotspot / tethering: `true` = allowed, `false` = not supported, `null` = not known. */
+  has_hotspot?: boolean | null;
   /** Country the data breaks out to the internet in (where the eSIM's IP appears to be). */
   breakout_country?: string | null;
   /** ISO alpha-2 code of `breakout_country`. */
   breakout_country_code?: string | null;
+  /** Unlimited eSIMs: the fair usage policy, as on the package. `null` on limited eSIMs or when none is stated. */
+  fair_usage?: FairUsagePolicy | null;
   [extra: string]: unknown;
 }
 

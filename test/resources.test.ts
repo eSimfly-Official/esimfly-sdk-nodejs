@@ -20,6 +20,30 @@ describe('packages.listAll / sync', () => {
     expect(new URL(calls[0]!.url).searchParams.get('limit')).toBe('100');
   });
 
+  it('passes plan facts through as typed fields (hotspot, APN, breakout, fair usage)', async () => {
+    const fair_usage = { applies: true, full_speed_gb: 3, period: 'day', speed_after: '1 Mbps' };
+    const { fetch } = mockFetch(
+      jsonResponse({
+        success: true,
+        data: {
+          packages: [{
+            package_code: 'P1', name: 'Azores Unlimited 7 Days', is_unlimited: true, activation_policy: 'on_first_connection',
+            has_hotspot: true, apn: 'plus', breakout_country: 'United Kingdom', breakout_country_code: 'GB', fair_usage,
+          }],
+          pagination: { page: 1, limit: 20, total: 1, total_pages: 1 },
+        },
+      }),
+    );
+    const esimfly = new ESIMfly({ ...CREDS, fetch });
+    const [p] = (await esimfly.packages.list()).packages;
+    // Typed access — this would not compile if the fields were `unknown`.
+    const fullSpeed: number | null | undefined = p!.fair_usage?.full_speed_gb;
+    const apn: string | null | undefined = p!.apn;
+    const hotspot: boolean | undefined = p!.has_hotspot;
+    expect({ fullSpeed, apn, hotspot, breakout: p!.breakout_country_code }).toEqual({ fullSpeed: 3, apn: 'plus', hotspot: true, breakout: 'GB' });
+    expect(p!.fair_usage).toEqual(fair_usage);
+  });
+
   it('stops immediately on an empty catalogue', async () => {
     const { fetch, calls } = mockFetch(
       jsonResponse({ success: true, data: { packages: [], pagination: { page: 1, limit: 100, total: 0, total_pages: 0 } } }),
