@@ -16,6 +16,7 @@ import type {
   ReplaceEligibility,
   ReplaceParams,
   ReplaceResult,
+  SimCodes,
   SuspendResult,
   UsageReport,
 } from '../types.js';
@@ -98,6 +99,22 @@ export class EsimsResource {
     return res.data;
   }
 
+  /**
+   * PIN / PUK / PIN2 / PUK2 of a phone-number line (and the install ePIN some eSIMs ask for),
+   * read live from the provider — eSIMfly never stores them. Fetch on demand when your customer
+   * asks. Errors: `NOT_SUPPORTED` (the eSIM has no SIM codes), `ESIM_PENDING` (the line is not
+   * delivered yet), `SIM_CODES_NOT_AVAILABLE` (the provider returned none).
+   */
+  async simCodes(id: EsimIdentifier): Promise<SimCodes> {
+    const res = await this.http.request<{ success: true; data: SimCodes }>({
+      method: 'POST',
+      path: '/esims/sim-codes',
+      body: identifierBody(id),
+      idempotent: true,
+    });
+    return res.data;
+  }
+
   /** Block network access (eSIMfly-network eSIMs only). */
   async suspend(id: EsimIdentifier): Promise<SuspendResult> {
     return this.setNetworkAccess(id, 'suspend');
@@ -133,7 +150,10 @@ export class EsimsResource {
 
   // ---- Phone-number lines (packages with `can_extend: true`) ---------------------------------
 
-  /** Price and eligibility of renewing a phone-number line by one period. Nothing is charged. */
+  /**
+   * Price of ONE period and eligibility of renewing a phone-number line. Nothing is charged.
+   * `minMonths` / `maxMonths` say how many periods one `renew()` call may buy.
+   */
   async renewQuote(id: EsimIdentifier): Promise<RenewQuote> {
     const res = await this.http.request<{ success: true; data: RenewQuote }>({
       method: 'GET',
@@ -144,16 +164,25 @@ export class EsimsResource {
   }
 
   /**
-   * Renew a phone-number line by one period (usually 30 days), paid from your balance. Possible
-   * until 7 days after it expired. Pass an `idempotencyKey` so a retry never charges twice — the
-   * call is only retried automatically when you do. `status: 'processing'` means you were charged
-   * and eSIMfly is completing the extension; the new expiry appears on the eSIM once done.
+   * Renew a phone-number line, paid from your balance: one period (usually 30 days) by default,
+   * or `months` periods where the quote's `maxMonths` allows it (price = one period's price x
+   * months). Possible until 7 days after it expired. Pass an `idempotencyKey` so a retry never
+   * charges twice — the call is only retried automatically when you do. `status: 'processing'`
+   * means you were charged and eSIMfly is completing the extension; the new expiry appears on
+   * the eSIM once done.
    */
   async renew(id: EsimIdentifier, params: RenewParams = {}): Promise<RenewResult> {
+    if (params.months !== undefined && (!Number.isInteger(params.months) || params.months < 1)) {
+      throw new ESIMflyError('months must be a whole number of at least 1', { code: 'INVALID_MONTHS' });
+    }
     const res = await this.http.request<{ success: true; data: RenewResult }>({
       method: 'POST',
       path: '/esims/renew',
-      body: { ...identifierBody(id), ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}) },
+      body: {
+        ...identifierBody(id),
+        ...(params.months !== undefined ? { months: params.months } : {}),
+        ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}),
+      },
       idempotent: !!params.idempotencyKey,
     });
     return res.data;

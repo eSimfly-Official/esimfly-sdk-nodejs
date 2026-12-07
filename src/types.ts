@@ -390,7 +390,10 @@ export interface Esim {
    * to your customer together with the QR code. Null when the eSIM needs none.
    */
   install_pin?: string | null;
-  /** SIM PIN delivered with the eSIM (some eSIMs only), entered if the phone asks for a SIM PIN. */
+  /**
+   * SIM PIN delivered with the eSIM (some eSIMs only), entered if the phone asks for a SIM PIN.
+   * Phone-number lines carry PIN / PUK / PIN2 / PUK2 instead: read them with `esims.simCodes()`.
+   */
   sim_pin?: string | null;
   /**
    * APN to enter in the phone's mobile data settings if data does not connect by itself (phones
@@ -472,6 +475,21 @@ export interface NetworkEvents {
   events: NetworkEvent[];
 }
 
+/**
+ * SIM lock codes of a phone-number line, read live from the provider (eSIMfly never stores
+ * them). The phone asks for the PIN only if SIM PIN is switched on; after 3 wrong PINs the SIM
+ * locks and asks for the PUK. Every field is `null` when the provider has no such code.
+ */
+export interface SimCodes {
+  iccid: string;
+  pin: string | null;
+  puk: string | null;
+  pin2: string | null;
+  puk2: string | null;
+  /** 6-digit ePIN some eSIMs ask for WHILE INSTALLING — not a SIM PIN. */
+  install_pin: string | null;
+}
+
 export interface UsageReport {
   iccid: string;
   period_days: number;
@@ -524,11 +542,20 @@ export interface RenewQuote {
   expiresAt: string | null;
   /** A paid renewal of this line is already being completed. */
   pendingRenewal: boolean;
+  /** Fewest periods one `renew()` call buys (1). */
+  minMonths?: number;
+  /** Most periods one `renew()` call may buy: 12 on lines that renew by the month, 1 on the others. */
+  maxMonths?: number;
 }
 
 export interface RenewParams {
   /** Your own unique id for this renewal. A retry with the same key returns the first renewal. */
   idempotencyKey?: string;
+  /**
+   * Periods to buy in one call, from `minMonths` to the quote's `maxMonths` (default 1). Charged
+   * as `price` x months. Lines with `maxMonths: 1` reject anything else with `INVALID_MONTHS`.
+   */
+  months?: number;
 }
 
 export interface RenewResult {
@@ -544,6 +571,8 @@ export interface RenewResult {
   newExpiryDate: string | null;
   amount: number;
   currency: Currency;
+  /** Periods bought by this renewal. */
+  months?: number;
   /** True when this is the replay of an earlier renewal with the same idempotency key. */
   duplicate: boolean;
 }

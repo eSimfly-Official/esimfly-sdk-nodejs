@@ -87,6 +87,8 @@ describe('esims / topups / webhooks resources', () => {
     await esimfly.esims.status({ esimId: 7 });
     await esimfly.esims.networkEvents({ iccid: '89' });
     await esimfly.esims.usageReport({ iccid: '89' }, 30);
+    await esimfly.esims.simCodes({ iccid: '89' });
+    await esimfly.esims.simCodes({ esimId: 7 });
     await esimfly.esims.suspend({ iccid: '89' });
     await esimfly.esims.activate({ iccid: '89' });
     await esimfly.esims.cancel({ iccid: '89' });
@@ -102,6 +104,8 @@ describe('esims / topups / webhooks resources', () => {
       'POST /esims/status {"esimId":7}',
       'POST /esims/network-events {"iccid":"89"}',
       'POST /esims/usage-report {"iccid":"89","days":30}',
+      'POST /esims/sim-codes {"iccid":"89"}',
+      'POST /esims/sim-codes {"esimId":7}',
       'POST /esims/suspend {"iccid":"89","action":"suspend"}',
       'POST /esims/suspend {"iccid":"89","action":"activate"}',
       'POST /esims/cancel {"iccid":"89"}',
@@ -118,6 +122,8 @@ describe('esims / topups / webhooks resources', () => {
     const esimfly = new ESIMfly({ ...CREDS, fetch });
     await esimfly.esims.renewQuote({ iccid: '89' });
     await esimfly.esims.renew({ esimId: 7 }, { idempotencyKey: 'r-1' });
+    await esimfly.esims.renew({ iccid: '89' }, { months: 3, idempotencyKey: 'r-2' });
+    await expect(esimfly.esims.renew({ iccid: '89' }, { months: 0 })).rejects.toMatchObject({ code: 'INVALID_MONTHS' });
     await esimfly.esims.replaceEligibility({ iccid: '89' });
     await esimfly.esims.replace({ iccid: '89' }, { reason: 'WhatsApp taken' });
     await esimfly.esims.autoRenew({ iccid: '89' });
@@ -128,6 +134,7 @@ describe('esims / topups / webhooks resources', () => {
     expect(summary).toEqual([
       'GET /esims/renew?iccid=89',
       'POST /esims/renew {"esimId":7,"idempotencyKey":"r-1"}',
+      'POST /esims/renew {"iccid":"89","months":3,"idempotencyKey":"r-2"}',
       'GET /esims/replace?iccid=89',
       'POST /esims/replace {"iccid":"89","reason":"WhatsApp taken"}',
       'GET /esims/auto-renew?iccid=89',

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0 — 2026-12-07
+
+SIM PIN / PUK codes of phone-number lines, and multi-month renewals. No breaking changes.
+
+### Added
+
+- `esims.renew(id, { months })`: renew several periods in one call where the line allows it,
+  charged as one period's `price` x months. `RenewQuote.minMonths` / `maxMonths` say how many
+  (12 on lines that renew by the month, such as the Spanish number lines; 1 on the others,
+  which reject any other value with `INVALID_MONTHS`). `RenewResult.months`.
+  The SDK rejects `months` below 1 before sending.
+- `esims.simCodes(id)` → `POST /esims/sim-codes`: the line's `pin`, `puk`, `pin2`, `puk2` and
+  `install_pin`, read live from the provider (eSIMfly never stores them). Identify the eSIM by
+  `{ iccid }` or `{ esimId }`. Safe to retry.
+- `SimCodes` type.
+- Error codes `ESIM_PENDING` (the line is not delivered yet), `SIM_CODES_NOT_AVAILABLE` (the
+  provider returned no codes) and `SIM_CODES_ERROR`. An eSIM without SIM codes answers
+  `NOT_SUPPORTED`.
+
+### Changed
+
+- `Esim.sim_pin` documents that phone-number lines carry their codes in `esims.simCodes()`.
+
 ## 0.5.0 — 2026-12-06
 
 Types for the plan facts the Business API now returns: hotspot, APN, IP breakout, fair usage

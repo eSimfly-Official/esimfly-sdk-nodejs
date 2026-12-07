@@ -138,6 +138,7 @@ const topupStatus = await esimfly.topups.get(topup.orderReference);
 const live = await esimfly.esims.status({ iccid });
 console.log(live.last_network.operator, live.device.model, live.data_usage.used_gb);
 const events = await esimfly.esims.networkEvents({ iccid }); // events[].is_allowed === false → wrong network
+const codes = await esimfly.esims.simCodes({ iccid }); // phone-number lines: pin, puk, pin2, puk2 (read live, never stored)
 
 // Actions
 await esimfly.esims.suspend({ iccid });   // eSIMfly-network eSIMs only
@@ -155,6 +156,9 @@ Phone-number lines are sold for one period (usually 30 days). Keep them alive fr
 const quote = await esimfly.esims.renewQuote({ iccid });           // { renewable, price, currency, days, expiresAt }
 const renewal = await esimfly.esims.renew({ iccid }, { idempotencyKey: `renew-${iccid}-${quote.expiresAt}` });
 // renewal.status === 'processing' → charged; eSIMfly completes the extension (new expiry appears on the eSIM)
+
+// Lines with quote.maxMonths > 1 renew several months at once, charged price x months
+await esimfly.esims.renew({ iccid }, { months: 3, idempotencyKey: `renew-${iccid}-${quote.expiresAt}-3` });
 
 // Or renew automatically every month (off by default) — per line, or for the whole account
 await esimfly.esims.setAutoRenew({ iccid }, true);                  // null = follow the account default
@@ -273,7 +277,7 @@ new ESIMfly({
 | `balance` | `get()` |
 | `packages` | `list(params)`, `listAll(options)` (async iterator), `sync(handler, options)` |
 | `orders` | `create(params)`, `get(orderReference)`, `waitForEsim(orderReference, options)`, `list(params)` |
-| `esims` | `list(params)`, `find(iccid)`, `usage({ iccid } \| { orderId })`, `status(id)`, `networkEvents(id)`, `usageReport(id, days)`, `suspend(id)`, `activate(id)`, `cancel(id)`, `sendSms(id, message)`, `renewQuote(id)`, `renew(id, { idempotencyKey })`, `replaceEligibility(id)`, `replace(id, { reason })`, `autoRenew(id)`, `setAutoRenew(id, enabled)`, `accountAutoRenew()`, `setAccountAutoRenew(enabled)` |
+| `esims` | `list(params)`, `find(iccid)`, `usage({ iccid } \| { orderId })`, `status(id)`, `networkEvents(id)`, `usageReport(id, days)`, `simCodes(id)`, `suspend(id)`, `activate(id)`, `cancel(id)`, `sendSms(id, message)`, `renewQuote(id)`, `renew(id, { idempotencyKey })`, `replaceEligibility(id)`, `replace(id, { reason })`, `autoRenew(id)`, `setAutoRenew(id, enabled)`, `accountAutoRenew()`, `setAccountAutoRenew(enabled)` |
 | `topups` | `packages({ iccid })`, `create({ iccid, packageCode, idempotencyKey })`, `get(orderReference)` |
 | `webhooks` | `get()`, `set({ webhookUrl, events })` |
 | helpers | `verifyWebhookSignature(rawBody, header, secret)`, `constructWebhookEvent(rawBody, header, secret)`, `signRequest(...)` |
